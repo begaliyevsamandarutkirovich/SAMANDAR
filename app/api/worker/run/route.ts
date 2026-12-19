@@ -84,7 +84,7 @@ async function executeJob(db: ReturnType<typeof createClient>, secret: string, j
     const last = supported[0].parameters?.last_name_template;
     const now = new Date();
     const firstName = typeof first === "string" && first.trim() ? renderTemplate(first, now) : me.firstName;
-    const lastName = typeof last === "string" && last.trim() ? renderTemplate(last, now) : me.lastName;
+    const lastName = typeof last === "string" && last.trim() ? renderTemplate(last, now) : (me.lastName || "");
     if (!firstName || firstName.length > 64 || lastName.length > 64) throw new Error("Telegram ism maydoni 1–64 belgi oralig‘ida bo‘lishi kerak.");
     await client.updateProfile({ firstName, lastName: lastName || undefined });
     const summary = unsupported.length
