@@ -39,7 +39,7 @@ function renderTemplate(template: string, now: Date) {
   return template.replaceAll("{time}", time).replaceAll("{date}", date).replaceAll("{datetime}", datetime).replaceAll("{weekday}", weekday).trim();
 }
 
-async function finish(db: ReturnType<typeof createClient>, secret: string, job: Job, status: "success" | "error" | "unsupported", summary: string, details: Record<string, unknown>) {
+async function finish(db: any, secret: string, job: Job, status: "success" | "error" | "unsupported", summary: string, details: Record<string, unknown>) {
   const { error } = await db.rpc("finish_automation_workflow", {
     p_secret: secret,
     p_workflow_id: job.workflow_id,
@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
   const secret = process.env.WORKER_SECRET || "";
   if (!url || !key || !secret) return NextResponse.json({ error: "Worker configuration is incomplete." }, { status: 503 });
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await db.rpc("claim_due_automation_workflows", { p_secret: secret });
+  const { data, error } = await (db as any).rpc("claim_due_automation_workflows", { p_secret: secret });
   if (error) return NextResponse.json({ error: "Could not claim scheduled workflows." }, { status: 500 });
   const jobs = (data || []) as Job[];
   const counts = { claimed: jobs.length, success: 0, error: 0, unsupported: 0 };
