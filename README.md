@@ -18,8 +18,8 @@ Multi-platform AI automation workspace built with Next.js, TypeScript and Supaba
 - Telegram QR-based MTProto account connection, status check, disconnect and encrypted session storage are implemented. Automated Telegram actions and persistent session worker are not yet deployed.
 - Instagram, YouTube and other platform adapters.
 - Persistent background worker, schedules and event triggers.
-- Actual workflow execution, retries and monitoring.
-- Admin console and operational audit dashboard.
+- Actual workflow execution, retries and automated monitoring ingestion.
+- Admin-only overview of users, masked provider credentials, Telegram connection metadata, workflows and recent execution logs. Full credential values and Telegram session data are never included.
 
 Do not treat a saved workflow or AI-generated plan as an active automation. The planner is currently advisory only.
 
