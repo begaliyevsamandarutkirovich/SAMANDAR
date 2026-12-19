@@ -82,6 +82,7 @@ async function executeJob(db: any, secret: string, job: Job) {
     const me = await client.getMe();
     const first = supported[0].parameters?.first_name_template;
     const last = supported[0].parameters?.last_name_template;
+    if (!(typeof first === "string" && first.trim()) && !(typeof last === "string" && last.trim())) throw new Error("AI rejasida Telegram profil nomi uchun shablon topilmadi.");
     const now = new Date();
     const firstName = typeof first === "string" && first.trim() ? renderTemplate(first, now) : me.firstName;
     const lastName = typeof last === "string" && last.trim() ? renderTemplate(last, now) : (me.lastName || "");
