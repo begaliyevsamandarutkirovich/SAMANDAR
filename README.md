@@ -2,18 +2,34 @@
 
 Multi-platform AI automation workspace built with Next.js, TypeScript and Supabase.
 
-## Repository status
+## Implemented
 
-The initial Next.js application shell is committed. This is a clean foundation, not yet the migrated production application. Provider-key management, Telegram MTProto automation, background scheduling, and execution monitoring must be implemented and tested before being described as operational.
+- Supabase email/password sign-up and sign-in in the browser.
+- Per-user AI credential storage for OpenAI, Gemini, Anthropic Claude and DeepSeek.
+- Provider API-key validation against each provider's models endpoint before storage.
+- AES-256-GCM encryption of provider API keys on the server; only a masked hint is returned to the client.
+- Row-level security enforced by Supabase for each user's credentials and workflows.
+- Save user-owned automation workflow drafts.
+- AI-assisted natural-language planning using the connected provider's available model list.
+- AI plans explicitly mark external platform actions as not executable until a real adapter and worker are deployed.
 
-## Planned architecture
+## Not yet implemented
 
-- Next.js App Router for the web application.
+- Telegram MTProto login, session lifecycle and Telegram action execution.
+- Instagram, YouTube and other platform adapters.
+- Persistent background worker, schedules and event triggers.
+- Actual workflow execution, retries and monitoring.
+- Admin console and operational audit dashboard.
+
+Do not treat a saved workflow or AI-generated plan as an active automation. The planner is currently advisory only.
+
+## Architecture
+
+- Next.js App Router on Vercel.
 - Supabase Auth and Postgres with row-level security.
-- Encrypted, user-owned credentials for OpenAI, Gemini, Claude and DeepSeek.
-- Provider-neutral automation workflows, action registry and execution logs.
-- Telegram MTProto adapter first, with additional platform adapters later.
-- A persistent worker or managed scheduler for recurring jobs; Vercel serverless functions alone are not an always-on worker.
+- User-specific encrypted provider credentials.
+- Telegram MTProto is the first planned platform adapter.
+- Recurring work requires a persistent worker or managed scheduler; Vercel serverless functions alone are not an always-on worker.
 
 ## Development
 
