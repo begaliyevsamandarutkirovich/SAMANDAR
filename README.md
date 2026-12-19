@@ -11,25 +11,27 @@ Multi-platform AI automation workspace built with Next.js, TypeScript and Supaba
 - Row-level security enforced by Supabase for each user's credentials and workflows.
 - Save user-owned automation workflow drafts.
 - AI-assisted natural-language planning using the connected provider's available model list.
-- AI plans explicitly mark external platform actions as not executable until a real adapter and worker are deployed.
+- AI planning for natural-language automation instructions.
+- Scheduled worker currently supports one Telegram action: update the signed-in user's profile name with time/date placeholders, at hourly or slower intervals.
 
 ## Not yet implemented
 
-- Telegram QR-based MTProto account connection, status check, disconnect and encrypted session storage are implemented. Automated Telegram actions and persistent session worker are not yet deployed.
+- Telegram QR-based MTProto account connection, status check, disconnect and encrypted session storage are implemented.
+- The scheduled worker is not a permanently connected session; it wakes on a cron trigger and connects only while executing a due workflow.
 - Instagram, YouTube and other platform adapters.
-- Persistent background worker, schedules and event triggers.
-- Actual workflow execution, retries and automated monitoring ingestion.
+- Event-driven Telegram updates, auto-replies, avatar generation and other platform adapters.
+- Workflow retries and automatic monitoring ingestion.
 - Admin-only overview of users, masked provider credentials, Telegram connection metadata, workflows and recent execution logs. Full credential values and Telegram session data are never included.
 
-Do not treat a saved workflow or AI-generated plan as an active automation. The planner is currently advisory only.
+Only the Telegram profile-name update action can currently be scheduled. Other AI-generated steps are advisory and are not executed.
 
 ## Architecture
 
 - Next.js App Router on Vercel.
 - Supabase Auth and Postgres with row-level security.
 - User-specific encrypted provider credentials.
-- Telegram MTProto is the first planned platform adapter.
-- Recurring work requires a persistent worker or managed scheduler; Vercel serverless functions alone are not an always-on worker.
+- Telegram MTProto is the first platform adapter.
+- Supabase Cron calls a secured Vercel worker for recurring jobs; Vercel serverless functions alone are not an always-on worker.
 
 ## Development
 
