@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabase";
 type Provider = "openai" | "gemini" | "claude" | "deepseek";
 type Credential = { provider: Provider; key_hint: string; updated_at: string };
 type Workflow = { id: string; name: string; description: string; trigger_type: string; enabled: boolean; created_at: string };
+type Plan = { summary: string; trigger: { type: string; description: string }; steps: { platform: string; action: string; description: string; status: string; reason: string }[]; unsupported: string[]; requires_persistent_worker: boolean };
 const providers: { id: Provider; name: string; hint: string }[] = [
   { id: "openai", name: "OpenAI", hint: "platform.openai.com/api-keys" },
   { id: "gemini", name: "Google Gemini", hint: "aistudio.google.com/app/apikey" },
@@ -27,7 +28,7 @@ export default function Home() {
   const [apiKey, setApiKey] = useState("");
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [workflowName, setWorkflowName] = useState("");
-  const [instruction, setInstruction] = useState("");
+  const [instruction, setInstruction] = useState("");\n  const [planProvider, setPlanProvider] = useState<Provider>("openai");\n  const [plan, setPlan] = useState<Plan | null>(null);
 
   const loadWorkspace = useCallback(async (current: Session) => {
     const response = await fetch("/api/credentials", { headers: { Authorization: `Bearer ${current.access_token}` } });
@@ -85,6 +86,16 @@ export default function Home() {
     await loadWorkspace(session);
   }
 
+  async function analyzeWorkflow() {
+    if (!session || !instruction.trim()) return;
+    if (!credentials.some(c => c.provider === planProvider)) { setMessage("Avval tanlangan AI provayder API kalitini ulang."); return; }
+    setBusy(true); setMessage(""); setPlan(null);
+    const response = await fetch("/api/ai/plan", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ provider: planProvider, instruction }) });
+    const result = await response.json(); setBusy(false);
+    if (!response.ok) setMessage(result.error || "AI tahlili amalga oshmadi.");
+    else { setPlan(result.plan); setMessage(`AI ko‘rsatmani ${result.model} modeli bilan tahlil qildi. Reja hali bajarilmaydi.`); }
+  }
+
   async function saveWorkflow(event: FormEvent) {
     event.preventDefault();
     if (!session || !supabase || !workflowName.trim() || !instruction.trim()) return;
@@ -95,7 +106,7 @@ export default function Home() {
     });
     setBusy(false);
     if (error) setMessage(error.message);
-    else { setWorkflowName(""); setInstruction(""); setMessage("Ish oqimi saqlandi. Hozircha bajarish mexanizmi ulanmagan."); await loadWorkspace(session); }
+    else { setWorkflowName(""); setInstruction(""); setPlan(null); setMessage("Ish oqimi saqlandi. Hozircha bajarish mexanizmi ulanmagan."); await loadWorkspace(session); }
   }
 
   if (loading) return <main className="loading">SAMANDAR’S AI EMPIRE <span>Yuklanmoqda…</span></main>;
@@ -132,7 +143,8 @@ export default function Home() {
       </section>
       <section className="panel">
         <div className="panel-head"><div><p className="eyebrow">02 / AVTOMATLASHTIRISH</p><h2>Yangi ish oqimi</h2></div><span className="counter">{workflows.length} TA SAQLANGAN</span></div>
-        <form className="workflow-form" onSubmit={saveWorkflow}><label>Ish oqimi nomi<input value={workflowName} onChange={e => setWorkflowName(e.target.value)} placeholder="Masalan: Telegram xabarlariga javob" required maxLength={100}/></label><label>AI uchun shart va ko‘rsatma<textarea value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="Qachon ishga tushishi va nima qilishi kerakligini yozing…" rows={4} required/></label><button className="primary" disabled={busy || !workflowName.trim() || !instruction.trim()}>Ish oqimini saqlash</button></form>
+        <form className="workflow-form" onSubmit={saveWorkflow}><label>Ish oqimi nomi<input value={workflowName} onChange={e => setWorkflowName(e.target.value)} placeholder="Masalan: Telegram xabarlariga javob" required maxLength={100}/></label><label>AI uchun shart va ko‘rsatma<textarea value={instruction} onChange={e => {setInstruction(e.target.value); setPlan(null);}} placeholder="Qachon ishga tushishi va nima qilishi kerakligini yozing…" rows={4} required/></label><div className="plan-actions"><label>AI provayder<select value={planProvider} onChange={e => setPlanProvider(e.target.value as Provider)}>{providers.map(p => <option key={p.id} value={p.id} disabled={!credentials.some(c => c.provider === p.id)}>{p.name}{credentials.some(c => c.provider === p.id) ? "" : " · kalit ulanmagan"}</option>)}</select></label><button type="button" className="secondary" disabled={busy || !instruction.trim()} onClick={() => void analyzeWorkflow()}>{busy ? "Tahlil qilinmoqda…" : "AI bilan tahlil qilish"}</button><button className="primary" disabled={busy || !workflowName.trim() || !instruction.trim()}>Ish oqimini saqlash</button></div></form>
+        {plan && <div className="plan-result"><div className="plan-title"><b>AI tahlil natijasi</b><span className="pill">Faqat reja · bajarilmagan</span></div><p>{plan.summary}</p><p className="fine">Trigger: {plan.trigger?.type} — {plan.trigger?.description}</p>{plan.steps?.map((step,i) => <div className="plan-step" key={i}><b>{i+1}. {step.platform} / {step.action}</b><span>{step.description}</span><small>{step.status}: {step.reason}</small></div>)}{plan.unsupported?.length > 0 && <div className="unsupported"><b>Qo‘llab-quvvatlanmaydigan qismlar</b>{plan.unsupported.map((item,i)=><p key={i}>{item}</p>)}</div>}<p className="fine">{plan.requires_persistent_worker ? "Bu reja doimiy ishlaydigan worker talab qiladi." : "Worker talab qilinishi mumkin; hozircha avtomatik bajarish yo‘q."}</p></div>}
         <div className="workflow-list">{workflows.length === 0 ? <p className="empty">Hozircha ish oqimlari yo‘q.</p> : workflows.map(w => <article className="workflow-row" key={w.id}><div><h3>{w.name}</h3><p>{w.description}</p></div><span className="pill">{w.enabled ? "Faol" : "Saqlangan · ishga tushirish ulanmagan"}</span></article>)}</div>
       </section>
       <section className="panel roadmap"><p className="eyebrow">03 / KEYINGI MODULLAR</p><div className="roadmap-grid"><div><b>Telegram MTProto</b><span>Shaxsiy akkaunt ulanishi va amallar</span></div><div><b>AI bajarish dvigateli</b><span>Providerlar orqali qoidalarni bajarish</span></div><div><b>Rejalashtiruvchi worker</b><span>Takroriy vazifalar va triggerlar</span></div><div><b>Admin monitoring</b><span>Holat, xatolar va bajarilish jurnali</span></div></div><p className="fine">Bu modullar hali ishlab chiqilmoqda. Saqlangan ish oqimlari hozircha avtomatik bajarilmaydi.</p></section>
