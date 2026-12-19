@@ -37,14 +37,17 @@ export default function Home() {
   const [tgQr, setTgQr] = useState("");
   const [tgNeedsPassword, setTgNeedsPassword] = useState(false);
   const [tgPassword, setTgPassword] = useState("");
-  const [tgBusy, setTgBusy] = useState(false);\n  const [adminOverview, setAdminOverview] = useState<any>(null);
+  const [tgBusy, setTgBusy] = useState(false);
+  const [adminOverview, setAdminOverview] = useState<any>(null);
 
   const loadWorkspace = useCallback(async (current: Session) => {
     const response = await fetch("/api/credentials", { headers: { Authorization: `Bearer ${current.access_token}` } });
     const payload = await response.json();
     if (response.ok) { const saved = payload.credentials || []; setCredentials(saved); if (saved.length) setPlanProvider(saved[0].provider); }
     const { data } = await supabase!.from("automation_workflows").select("id,name,description,trigger_type,enabled,created_at").eq("user_id", current.user.id).order("created_at", { ascending: false });
-    setWorkflows((data || []) as Workflow[]);\n    const adminResponse = await fetch("/api/admin/overview", { headers: { Authorization: `Bearer ${current.access_token}` } });\n    if (adminResponse.ok) { const adminData = await adminResponse.json(); setAdminOverview(adminData.overview); } else setAdminOverview(null);
+    setWorkflows((data || []) as Workflow[]);
+    const adminResponse = await fetch("/api/admin/overview", { headers: { Authorization: `Bearer ${current.access_token}` } });
+    if (adminResponse.ok) { const adminData = await adminResponse.json(); setAdminOverview(adminData.overview); } else setAdminOverview(null);
   }, []);
 
   useEffect(() => {
