@@ -33,7 +33,7 @@ export default function Home() {
   const loadWorkspace = useCallback(async (current: Session) => {
     const response = await fetch("/api/credentials", { headers: { Authorization: `Bearer ${current.access_token}` } });
     const payload = await response.json();
-    if (response.ok) setCredentials(payload.credentials || []);
+    if (response.ok) { const saved = payload.credentials || []; setCredentials(saved); if (saved.length) setPlanProvider(saved[0].provider); }
     const { data } = await supabase!.from("automation_workflows").select("id,name,description,trigger_type,enabled,created_at").eq("user_id", current.user.id).order("created_at", { ascending: false });
     setWorkflows((data || []) as Workflow[]);
   }, []);
