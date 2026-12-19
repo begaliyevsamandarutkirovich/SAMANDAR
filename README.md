@@ -17,7 +17,7 @@ Multi-platform AI automation workspace built with Next.js, TypeScript and Supaba
 ## Not yet implemented
 
 - Telegram QR-based MTProto account connection, status check, disconnect and encrypted session storage are implemented.
-- The scheduled worker is not a permanently connected session; it wakes on a cron trigger and connects only while executing a due workflow.
+- Supabase Cron invokes the secured Vercel worker every minute. The worker is not a permanently connected Telegram session; it connects only while executing a due workflow. Telegram profile-name updates are limited to hourly or slower schedules.
 - Instagram, YouTube and other platform adapters.
 - Event-driven Telegram updates, auto-replies, avatar generation and other platform adapters.
 - Workflow retries and automatic monitoring ingestion.
