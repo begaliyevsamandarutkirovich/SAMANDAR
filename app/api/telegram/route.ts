@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
                 const token = code.token.toString("base64url");
                 jsonLine(controller, encoder, { type: "qr", url: `tg://login?token=${token}` });
               },
-              password: async (hint: string) => {
+              password: async (hint?: string) => {
                 jsonLine(controller, encoder, { type: "password_required", hint: hint || "" });
                 const started = Date.now();
                 while (Date.now() - started < 48000) {
