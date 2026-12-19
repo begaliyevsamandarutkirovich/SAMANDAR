@@ -29,7 +29,9 @@ export default function Home() {
   const [apiKey, setApiKey] = useState("");
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [workflowName, setWorkflowName] = useState("");
-  const [instruction, setInstruction] = useState("");\n  const [planProvider, setPlanProvider] = useState<Provider>("openai");\n  const [plan, setPlan] = useState<Plan | null>(null);
+  const [instruction, setInstruction] = useState("");
+  const [planProvider, setPlanProvider] = useState<Provider>("openai");
+  const [plan, setPlan] = useState<Plan | null>(null);
   const [tgConnected, setTgConnected] = useState(false);
   const [tgUsername, setTgUsername] = useState("");
   const [tgQr, setTgQr] = useState("");
