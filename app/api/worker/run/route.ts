@@ -51,7 +51,7 @@ async function finish(db: any, secret: string, job: Job, status: "success" | "er
   if (error) throw new Error("Execution log could not be saved.");
 }
 
-async function executeJob(db: ReturnType<typeof createClient>, secret: string, job: Job) {
+async function executeJob(db: any, secret: string, job: Job) {
   const plan = job.nodes && typeof job.nodes === "object" ? job.nodes : {};
   const steps: Step[] = Array.isArray(plan.steps) ? plan.steps : [];
   const supported = steps.filter(step => step.platform === "telegram" && step.action === "telegram.profile.update_name");
