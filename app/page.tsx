@@ -166,7 +166,7 @@ export default function Home() {
     if (!session || !supabase || !workflowName.trim() || !instruction.trim()) return;
     setBusy(true); setMessage("");
     const intervalSeconds = Number(scheduleMinutes) * 60;
-    const canRun = intervalSeconds >= 3600 && !!plan?.steps?.some(step => step.platform === "telegram" && step.action === "telegram.profile.update_name" && step.status === "supported");
+    const canRun = intervalSeconds >= 3600 && !!plan?.steps?.some(step => step.platform === "telegram" && step.action === "telegram.profile.update_name" && step.status === "supported" && (!!step.parameters?.first_name_template?.trim() || !!step.parameters?.last_name_template?.trim()));
     const { error } = await supabase.from("automation_workflows").insert({
       user_id: session.user.id,
       name: workflowName.trim(),
