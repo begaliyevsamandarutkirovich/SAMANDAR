@@ -247,7 +247,7 @@ export default function Home() {
         </div>
         <p className="fine">API kalitlarining to‘liq qiymatlari va Telegram sessiya ma’lumotlari bu panelga chiqarilmaydi.</p>
       </section>}
-      <section className="panel roadmap"><p className="eyebrow">04 / KEYINGI MODULLAR</p><div className="roadmap-grid"><div><b>Telegram MTProto</b><span>Shaxsiy akkaunt ulanishi va amallar</span></div><div><b>AI bajarish dvigateli</b><span>Providerlar orqali qoidalarni bajarish</span></div><div><b>Rejalashtiruvchi worker</b><span>Takroriy vazifalar va triggerlar</span></div><div><b>Admin monitoring</b><span>Holat, xatolar va bajarilish jurnali</span></div></div><p className="fine">Bu modullar hali ishlab chiqilmoqda. Saqlangan ish oqimlari hozircha avtomatik bajarilmaydi.</p></section>
+      <section className="panel roadmap"><p className="eyebrow">04 / KEYINGI MODULLAR</p><div className="roadmap-grid"><div><b>Telegram MTProto</b><span>QR ulanishi va profil nomini yangilash</span></div><div><b>AI rejalashtirish</b><span>Tabiiy tildagi shartlarni tahlil qilish</span></div><div><b>Rejalashtiruvchi worker</b><span>Supabase Cron har daqiqada tekshiradi</span></div><div><b>Admin monitoring</b><span>Foydalanuvchilar, ish oqimlari va jurnallar</span></div></div><p className="fine">Hozir faqat Telegram profil nomini soatiga bir marta yoki undan kam tezlikda yangilash bajariladi. Avatarlar, auto-reply va boshqa amallar hali ulanmagan.</p></section>
       <footer><span>SAMANDAR’S AI EMPIRE</span><span>Secure by design · Modular by default</span></footer>
     </main>
   );
