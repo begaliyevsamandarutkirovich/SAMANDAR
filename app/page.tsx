@@ -37,14 +37,14 @@ export default function Home() {
   const [tgQr, setTgQr] = useState("");
   const [tgNeedsPassword, setTgNeedsPassword] = useState(false);
   const [tgPassword, setTgPassword] = useState("");
-  const [tgBusy, setTgBusy] = useState(false);
+  const [tgBusy, setTgBusy] = useState(false);\n  const [adminOverview, setAdminOverview] = useState<any>(null);
 
   const loadWorkspace = useCallback(async (current: Session) => {
     const response = await fetch("/api/credentials", { headers: { Authorization: `Bearer ${current.access_token}` } });
     const payload = await response.json();
     if (response.ok) { const saved = payload.credentials || []; setCredentials(saved); if (saved.length) setPlanProvider(saved[0].provider); }
     const { data } = await supabase!.from("automation_workflows").select("id,name,description,trigger_type,enabled,created_at").eq("user_id", current.user.id).order("created_at", { ascending: false });
-    setWorkflows((data || []) as Workflow[]);
+    setWorkflows((data || []) as Workflow[]);\n    const adminResponse = await fetch("/api/admin/overview", { headers: { Authorization: `Bearer ${current.access_token}` } });\n    if (adminResponse.ok) { const adminData = await adminResponse.json(); setAdminOverview(adminData.overview); } else setAdminOverview(null);
   }, []);
 
   useEffect(() => {
@@ -216,6 +216,18 @@ export default function Home() {
         {plan && <div className="plan-result"><div className="plan-title"><b>AI tahlil natijasi</b><span className="pill">Faqat reja · bajarilmagan</span></div><p>{plan.summary}</p><p className="fine">Trigger: {plan.trigger?.type} — {plan.trigger?.description}</p>{plan.steps?.map((step,i) => <div className="plan-step" key={i}><b>{i+1}. {step.platform} / {step.action}</b><span>{step.description}</span><small>{step.status}: {step.reason}</small></div>)}{plan.unsupported?.length > 0 && <div className="unsupported"><b>Qo‘llab-quvvatlanmaydigan qismlar</b>{plan.unsupported.map((item,i)=><p key={i}>{item}</p>)}</div>}<p className="fine">{plan.requires_persistent_worker ? "Bu reja doimiy ishlaydigan worker talab qiladi." : "Worker talab qilinishi mumkin; hozircha avtomatik bajarish yo‘q."}</p></div>}
         <div className="workflow-list">{workflows.length === 0 ? <p className="empty">Hozircha ish oqimlari yo‘q.</p> : workflows.map(w => <article className="workflow-row" key={w.id}><div><h3>{w.name}</h3><p>{w.description}</p></div><span className="pill">{w.enabled ? "Faol" : "Saqlangan · ishga tushirish ulanmagan"}</span></article>)}</div>
       </section>
+      {adminOverview && <section className="panel admin-panel">
+        <div className="panel-head"><div><p className="eyebrow">ADMIN / PLATFORM CONTROL</p><h2>Administrator paneli</h2></div><span className="connected">Ruxsat tasdiqlandi</span></div>
+        <div className="admin-metrics"><div><strong>{adminOverview.users_total || 0}</strong><span>Foydalanuvchilar</span></div><div><strong>{adminOverview.credentials?.length || 0}</strong><span>Ulangan API kalitlari</span></div><div><strong>{adminOverview.workflows?.length || 0}</strong><span>Ish oqimlari</span></div><div><strong>{adminOverview.telegram_accounts?.length || 0}</strong><span>Telegram ulanishlari</span></div><div><strong>{adminOverview.recent_logs?.length || 0}</strong><span>So‘nggi jurnallar</span></div></div>
+        <div className="admin-grid">
+          <div><h3>Foydalanuvchilar</h3>{(adminOverview.users || []).map((u:any)=><div className="admin-row" key={u.id}><span>{u.email || u.id}</span><small>{new Date(u.created_at).toLocaleDateString("uz-UZ")}</small></div>)}</div>
+          <div><h3>AI provayder kalitlari</h3>{(adminOverview.credentials || []).map((x:any,i:number)=><div className="admin-row" key={i}><span>{x.provider} · {x.key_hint}</span><small>{x.user_id.slice(0,8)}…</small></div>)}</div>
+          <div><h3>Telegram akkauntlari</h3>{(adminOverview.telegram_accounts || []).map((x:any)=><div className="admin-row" key={x.user_id}><span>{x.telegram_username ? "@" + x.telegram_username : x.telegram_user_id}</span><small>{x.user_id.slice(0,8)}…</small></div>)}</div>
+          <div><h3>Ish oqimlari</h3>{(adminOverview.workflows || []).map((x:any)=><div className="admin-row" key={x.id}><span>{x.name}</span><small>{x.enabled ? "Faol" : "O‘chiq"}</small></div>)}</div>
+          <div className="admin-wide"><h3>So‘nggi bajarilish jurnallari</h3>{(adminOverview.recent_logs || []).length === 0 ? <p className="empty">Hali bajarilish jurnali yo‘q.</p> : (adminOverview.recent_logs || []).map((x:any)=><div className="admin-row" key={x.id}><span>{x.status} · {x.provider || "platform"} · {x.summary || "—"}</span><small>{new Date(x.created_at).toLocaleString("uz-UZ")}</small></div>)}</div>
+        </div>
+        <p className="fine">API kalitlarining to‘liq qiymatlari va Telegram sessiya ma’lumotlari bu panelga chiqarilmaydi.</p>
+      </section>}
       <section className="panel roadmap"><p className="eyebrow">04 / KEYINGI MODULLAR</p><div className="roadmap-grid"><div><b>Telegram MTProto</b><span>Shaxsiy akkaunt ulanishi va amallar</span></div><div><b>AI bajarish dvigateli</b><span>Providerlar orqali qoidalarni bajarish</span></div><div><b>Rejalashtiruvchi worker</b><span>Takroriy vazifalar va triggerlar</span></div><div><b>Admin monitoring</b><span>Holat, xatolar va bajarilish jurnali</span></div></div><p className="fine">Bu modullar hali ishlab chiqilmoqda. Saqlangan ish oqimlari hozircha avtomatik bajarilmaydi.</p></section>
       <footer><span>SAMANDAR’S AI EMPIRE</span><span>Secure by design · Modular by default</span></footer>
     </main>
