@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { QRCodeSVG } from "qrcode.react";
 import { supabase } from "../lib/supabase";
 
 type Provider = "openai" | "gemini" | "claude" | "deepseek";
@@ -29,6 +30,12 @@ export default function Home() {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [workflowName, setWorkflowName] = useState("");
   const [instruction, setInstruction] = useState("");\n  const [planProvider, setPlanProvider] = useState<Provider>("openai");\n  const [plan, setPlan] = useState<Plan | null>(null);
+  const [tgConnected, setTgConnected] = useState(false);
+  const [tgUsername, setTgUsername] = useState("");
+  const [tgQr, setTgQr] = useState("");
+  const [tgNeedsPassword, setTgNeedsPassword] = useState(false);
+  const [tgPassword, setTgPassword] = useState("");
+  const [tgBusy, setTgBusy] = useState(false);
 
   const loadWorkspace = useCallback(async (current: Session) => {
     const response = await fetch("/api/credentials", { headers: { Authorization: `Bearer ${current.access_token}` } });
@@ -52,6 +59,59 @@ export default function Home() {
     });
     return () => listener.subscription.unsubscribe();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (!session) return;
+    fetch("/api/telegram", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ action: "status" }) })
+      .then(r => r.json()).then(data => { setTgConnected(!!data.connected); setTgUsername(data.username || ""); }).catch(() => undefined);
+  }, [session?.access_token]);
+
+  async function startTelegramQr() {
+    if (!session) return;
+    setTgBusy(true); setTgQr(""); setTgNeedsPassword(false); setTgPassword(""); setMessage("");
+    try {
+      const response = await fetch("/api/telegram", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ action: "qr_start" }) });
+      if (!response.ok) { const data = await response.json(); throw new Error(data.error || "Telegram QR ulanishi boshlanmadi."); }
+      if (!response.body) throw new Error("QR oqimi topilmadi.");
+      const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("
+"); buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const event = JSON.parse(line);
+          if (event.type === "qr") setTgQr(event.url);
+          if (event.type === "password_required") setTgNeedsPassword(true);
+          if (event.type === "connected") { setTgConnected(true); setTgUsername(event.username || ""); setTgQr(""); setTgNeedsPassword(false); setMessage("Telegram akkauntingiz MTProto orqali ulandi."); }
+          if (event.type === "error") setMessage(event.error || "Telegram ulanishida xatolik.");
+        }
+      }
+      if (buffer.trim()) { const event = JSON.parse(buffer); if (event.type === "error") setMessage(event.error || "Telegram ulanishida xatolik."); }
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Telegram ulanishi amalga oshmadi."); }
+    finally { setTgBusy(false); }
+  }
+
+  async function submitTelegramPassword(event: FormEvent) {
+    event.preventDefault();
+    if (!session || !tgPassword) return;
+    setTgBusy(true);
+    const response = await fetch("/api/telegram", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ action: "qr_password", password: tgPassword }) });
+    const data = await response.json(); setTgBusy(false);
+    if (!response.ok || !data.ok) setMessage(data.error || "2FA parolini yuborib bo‘lmadi.");
+    else { setTgPassword(""); setMessage("2FA paroli tekshirilmoqda…"); }
+  }
+
+  async function disconnectTelegram() {
+    if (!session) return;
+    setTgBusy(true);
+    const response = await fetch("/api/telegram", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ action: "disconnect" }) });
+    const data = await response.json(); setTgBusy(false);
+    if (!response.ok || !data.ok) setMessage(data.error || "Telegram uzilmadi.");
+    else { setTgConnected(false); setTgUsername(""); setTgQr(""); setMessage("Telegram akkaunti uzildi."); }
+  }
 
   async function authenticate(event: FormEvent) {
     event.preventDefault();
@@ -141,13 +201,21 @@ export default function Home() {
         <form className="key-form" onSubmit={saveCredential}><label>Provayder<select value={selectedProvider} onChange={e => setSelectedProvider(e.target.value as Provider)}>{providers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label className="key-input">API kalit<input type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="API kalitni kiriting" required/></label><button className="primary" disabled={busy || !apiKey.trim()}>{busy ? "Tekshirilmoqda…" : "Tekshirish va saqlash"}</button></form>
         <p className="fine">Kalit serverda tekshiriladi va AES-256-GCM bilan shifrlanadi. To‘liq kalit qayta ko‘rsatilmaydi; admin panel ham uni o‘qiy olmaydi.</p>
       </section>
+      <section className="panel telegram-panel">
+        <div className="panel-head"><div><p className="eyebrow">02 / TELEGRAM MTProto</p><h2>Shaxsiy akkaunt</h2></div><span className={tgConnected ? "connected" : "disconnected"}>{tgConnected ? "Ulangan" : "Ulanmagan"}</span></div>
+        {tgConnected ? <div className="telegram-connected"><div><b>{tgUsername ? "@" + tgUsername : "Telegram akkaunti ulangan"}</b><p className="fine">Sessiya shifrlangan holda Supabase’da saqlanadi. Bot token talab qilinmaydi.</p></div><button className="remove" disabled={tgBusy} onClick={() => void disconnectTelegram()}>Telegramdan uzish</button></div> :
+          <div className="telegram-connect"><div><p>Telegram mobil ilovasida <b>Settings → Devices → Link Desktop Device</b> bo‘limini ochib QR kodni skanerlang.</p><button type="button" className="secondary" disabled={tgBusy} onClick={() => void startTelegramQr()}>{tgBusy ? "Ulanish jarayoni…" : tgQr ? "QR kodni yangilash" : "QR orqali Telegramni ulash"}</button></div>
+          {tgQr && <div className="qr-wrap"><QRCodeSVG value={tgQr} size={180} bgColor="#ffffff" fgColor="#07111f" level="M"/><small>Telegram ichida skanerlang</small></div>}</div>}
+        {tgNeedsPassword && <form className="twofa-form" onSubmit={submitTelegramPassword}><label>Telegram ikki bosqichli himoya paroli<input type="password" autoComplete="off" value={tgPassword} onChange={e => setTgPassword(e.target.value)} required/></label><button className="primary" disabled={tgBusy || !tgPassword}>Parolni tasdiqlash</button></form>}
+        <p className="fine">Faqat shaxsiy akkauntingiz uchun ruxsatli MTProto ulanishi. Sessiya kaliti serverda shifrlanadi; ulanish fon workeriga ulanmaguncha avtomatlashtirish ishlamaydi.</p>
+      </section>
       <section className="panel">
-        <div className="panel-head"><div><p className="eyebrow">02 / AVTOMATLASHTIRISH</p><h2>Yangi ish oqimi</h2></div><span className="counter">{workflows.length} TA SAQLANGAN</span></div>
+        <div className="panel-head"><div><p className="eyebrow">03 / AVTOMATLASHTIRISH</p><h2>Yangi ish oqimi</h2></div><span className="counter">{workflows.length} TA SAQLANGAN</span></div>
         <form className="workflow-form" onSubmit={saveWorkflow}><label>Ish oqimi nomi<input value={workflowName} onChange={e => setWorkflowName(e.target.value)} placeholder="Masalan: Telegram xabarlariga javob" required maxLength={100}/></label><label>AI uchun shart va ko‘rsatma<textarea value={instruction} onChange={e => {setInstruction(e.target.value); setPlan(null);}} placeholder="Qachon ishga tushishi va nima qilishi kerakligini yozing…" rows={4} required/></label><div className="plan-actions"><label>AI provayder<select value={planProvider} onChange={e => setPlanProvider(e.target.value as Provider)}>{providers.map(p => <option key={p.id} value={p.id} disabled={!credentials.some(c => c.provider === p.id)}>{p.name}{credentials.some(c => c.provider === p.id) ? "" : " · kalit ulanmagan"}</option>)}</select></label><button type="button" className="secondary" disabled={busy || !instruction.trim()} onClick={() => void analyzeWorkflow()}>{busy ? "Tahlil qilinmoqda…" : "AI bilan tahlil qilish"}</button><button className="primary" disabled={busy || !workflowName.trim() || !instruction.trim()}>Ish oqimini saqlash</button></div></form>
         {plan && <div className="plan-result"><div className="plan-title"><b>AI tahlil natijasi</b><span className="pill">Faqat reja · bajarilmagan</span></div><p>{plan.summary}</p><p className="fine">Trigger: {plan.trigger?.type} — {plan.trigger?.description}</p>{plan.steps?.map((step,i) => <div className="plan-step" key={i}><b>{i+1}. {step.platform} / {step.action}</b><span>{step.description}</span><small>{step.status}: {step.reason}</small></div>)}{plan.unsupported?.length > 0 && <div className="unsupported"><b>Qo‘llab-quvvatlanmaydigan qismlar</b>{plan.unsupported.map((item,i)=><p key={i}>{item}</p>)}</div>}<p className="fine">{plan.requires_persistent_worker ? "Bu reja doimiy ishlaydigan worker talab qiladi." : "Worker talab qilinishi mumkin; hozircha avtomatik bajarish yo‘q."}</p></div>}
         <div className="workflow-list">{workflows.length === 0 ? <p className="empty">Hozircha ish oqimlari yo‘q.</p> : workflows.map(w => <article className="workflow-row" key={w.id}><div><h3>{w.name}</h3><p>{w.description}</p></div><span className="pill">{w.enabled ? "Faol" : "Saqlangan · ishga tushirish ulanmagan"}</span></article>)}</div>
       </section>
-      <section className="panel roadmap"><p className="eyebrow">03 / KEYINGI MODULLAR</p><div className="roadmap-grid"><div><b>Telegram MTProto</b><span>Shaxsiy akkaunt ulanishi va amallar</span></div><div><b>AI bajarish dvigateli</b><span>Providerlar orqali qoidalarni bajarish</span></div><div><b>Rejalashtiruvchi worker</b><span>Takroriy vazifalar va triggerlar</span></div><div><b>Admin monitoring</b><span>Holat, xatolar va bajarilish jurnali</span></div></div><p className="fine">Bu modullar hali ishlab chiqilmoqda. Saqlangan ish oqimlari hozircha avtomatik bajarilmaydi.</p></section>
+      <section className="panel roadmap"><p className="eyebrow">04 / KEYINGI MODULLAR</p><div className="roadmap-grid"><div><b>Telegram MTProto</b><span>Shaxsiy akkaunt ulanishi va amallar</span></div><div><b>AI bajarish dvigateli</b><span>Providerlar orqali qoidalarni bajarish</span></div><div><b>Rejalashtiruvchi worker</b><span>Takroriy vazifalar va triggerlar</span></div><div><b>Admin monitoring</b><span>Holat, xatolar va bajarilish jurnali</span></div></div><p className="fine">Bu modullar hali ishlab chiqilmoqda. Saqlangan ish oqimlari hozircha avtomatik bajarilmaydi.</p></section>
       <footer><span>SAMANDAR’S AI EMPIRE</span><span>Secure by design · Modular by default</span></footer>
     </main>
   );
