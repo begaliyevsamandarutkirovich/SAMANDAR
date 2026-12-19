@@ -78,8 +78,7 @@ export default function Home() {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("
-"); buffer = lines.pop() || "";
+        const lines = buffer.split(String.fromCharCode(10)); buffer = lines.pop() || "";
         for (const line of lines) {
           if (!line.trim()) continue;
           const event = JSON.parse(line);
