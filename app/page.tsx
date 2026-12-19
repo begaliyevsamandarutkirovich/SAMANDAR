@@ -1,23 +1,141 @@
-const platforms = [
-  { name: "Telegram", detail: "MTProto ulanishi va shaxsiy akkaunt avtomatizatsiyasi", state: "Tayyorlanmoqda" },
-  { name: "Instagram", detail: "Kontent va xabarlar uchun avtomatlashtirish", state: "Rejada" },
-  { name: "YouTube", detail: "Kanal jarayonlari va kontent ish oqimlari", state: "Rejada" },
-  { name: "Boshqa xizmatlar", detail: "Kengaytiriladigan integratsiyalar", state: "Rejada" },
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "../lib/supabase";
+
+type Provider = "openai" | "gemini" | "claude" | "deepseek";
+type Credential = { provider: Provider; key_hint: string; updated_at: string };
+type Workflow = { id: string; name: string; description: string; trigger_type: string; enabled: boolean; created_at: string };
+const providers: { id: Provider; name: string; hint: string }[] = [
+  { id: "openai", name: "OpenAI", hint: "platform.openai.com/api-keys" },
+  { id: "gemini", name: "Google Gemini", hint: "aistudio.google.com/app/apikey" },
+  { id: "claude", name: "Anthropic Claude", hint: "console.anthropic.com/settings/keys" },
+  { id: "deepseek", name: "DeepSeek", hint: "platform.deepseek.com/api_keys" },
 ];
 
 export default function Home() {
-  return (
-    <main className="shell">
-      <header className="topbar"><a className="brand" href="/">SA<span>✦</span>ME</a><span className="top-label">AI AUTOMATION WORKSPACE</span></header>
-      <section className="hero">
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState<"login" | "signup">("signup");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [credentials, setCredentials] = useState<Credential[]>([]);
+  const [selectedProvider, setSelectedProvider] = useState<Provider>("openai");
+  const [apiKey, setApiKey] = useState("");
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const [workflowName, setWorkflowName] = useState("");
+  const [instruction, setInstruction] = useState("");
+
+  const loadWorkspace = useCallback(async (current: Session) => {
+    const response = await fetch("/api/credentials", { headers: { Authorization: `Bearer ${current.access_token}` } });
+    const payload = await response.json();
+    if (response.ok) setCredentials(payload.credentials || []);
+    const { data } = await supabase!.from("automation_workflows").select("id,name,description,trigger_type,enabled,created_at").eq("user_id", current.user.id).order("created_at", { ascending: false });
+    setWorkflows((data || []) as Workflow[]);
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) { setLoading(false); return; }
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      if (data.session) void loadWorkspace(data.session);
+      setLoading(false);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+      if (next) void loadWorkspace(next);
+      else { setCredentials([]); setWorkflows([]); }
+    });
+    return () => listener.subscription.unsubscribe();
+  }, [loadWorkspace]);
+
+  async function authenticate(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    setBusy(true); setMessage("");
+    const result = mode === "signup"
+      ? await supabase.auth.signUp({ email, password })
+      : await supabase.auth.signInWithPassword({ email, password });
+    setBusy(false);
+    if (result.error) setMessage(result.error.message);
+    else if (mode === "signup" && !result.data.session) setMessage("Ro‘yxatdan o‘tish so‘rovi yuborildi. Emailingizni tasdiqlang, so‘ng tizimga kiring.");
+    else setMessage("Kirish muvaffaqiyatli.");
+  }
+
+  async function saveCredential(event: FormEvent) {
+    event.preventDefault();
+    if (!session || !apiKey.trim()) return;
+    setBusy(true); setMessage("");
+    const response = await fetch("/api/credentials", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ provider: selectedProvider, apiKey }) });
+    const result = await response.json();
+    setBusy(false);
+    if (!response.ok) setMessage(result.error || "API kalitni saqlash amalga oshmadi.");
+    else { setApiKey(""); setMessage(`${providers.find(p => p.id === selectedProvider)?.name} kaliti tekshirildi va shifrlangan holda saqlandi.`); await loadWorkspace(session); }
+  }
+
+  async function removeCredential(provider: Provider) {
+    if (!session) return;
+    setBusy(true);
+    const response = await fetch("/api/credentials", { method: "DELETE", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ provider }) });
+    const result = await response.json(); setBusy(false);
+    setMessage(response.ok ? "API kalit o‘chirildi." : result.error || "O‘chirish amalga oshmadi.");
+    await loadWorkspace(session);
+  }
+
+  async function saveWorkflow(event: FormEvent) {
+    event.preventDefault();
+    if (!session || !supabase || !workflowName.trim() || !instruction.trim()) return;
+    setBusy(true); setMessage("");
+    const { error } = await supabase.from("automation_workflows").insert({
+      user_id: session.user.id, name: workflowName.trim(), description: instruction.trim(),
+      trigger_type: "manual", nodes: [{ type: "instruction", text: instruction.trim() }], enabled: false,
+    });
+    setBusy(false);
+    if (error) setMessage(error.message);
+    else { setWorkflowName(""); setInstruction(""); setMessage("Ish oqimi saqlandi. Hozircha bajarish mexanizmi ulanmagan."); await loadWorkspace(session); }
+  }
+
+  if (loading) return <main className="loading">SAMANDAR’S AI EMPIRE <span>Yuklanmoqda…</span></main>;
+  if (!session) return (
+    <main className="auth-shell">
+      <div className="auth-brand"><a className="brand" href="/">SA<span>✦</span>ME</a><span className="top-label">AI AUTOMATION WORKSPACE</span></div>
+      <section className="auth-card">
         <p className="eyebrow">SAMANDAR’S AI EMPIRE</p>
-        <h1>Barcha platformalar.<br/><span>Bitta AI markaz.</span></h1>
-        <p className="intro">Turli xizmatlardagi takroriy vazifalarni tabiiy tilda yozing. AI qoidalarni ish oqimlariga aylantirish uchun yagona boshqaruv maydoni.</p>
-        <div className="actions"><a className="primary" href="#platforms">Platformalarni ko‘rish <span>↗</span></a><span className="status"><i/> Platforma ishlab chiqilmoqda</span></div>
+        <h1>{mode === "signup" ? "O‘z AI markazingizni yarating." : "Xush kelibsiz."}</h1>
+        <p className="muted">Platformalararo avtomatlashtirish uchun shaxsiy ish maydoni.</p>
+        {!supabase && <p className="notice">Supabase ulanish sozlamalari topilmadi.</p>}
+        <form onSubmit={authenticate} className="stack">
+          <label>Email<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label>
+          <label>Parol<input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} required value={password} onChange={e => setPassword(e.target.value)} placeholder="Kamida 8 belgi"/></label>
+          <button className="primary full" disabled={busy || !supabase}>{busy ? "Kuting…" : mode === "signup" ? "Hisob yaratish" : "Kirish"}</button>
+        </form>
+        <p className="switch">{mode === "signup" ? "Hisobingiz bormi?" : "Yangi foydalanuvchimisiz?"} <button className="text-button" onClick={() => {setMode(mode === "signup" ? "login" : "signup"); setMessage("");}}>{mode === "signup" ? "Kirish" : "Ro‘yxatdan o‘tish"}</button></p>
+        {message && <p className="notice">{message}</p>}
       </section>
-      <section id="platforms" className="section"><div className="section-head"><div><p className="eyebrow">INTEGRATSIYALAR</p><h2>Xizmatlar markazi</h2></div><span className="counter">04 MODUL</span></div>
-        <div className="grid">{platforms.map((p, i) => <article className="platform" key={p.name}><div className="platform-top"><span className="number">0{i+1}</span><span className="arrow">↗</span></div><h3>{p.name}</h3><p>{p.detail}</p><span className="pill">{p.state}</span></article>)}</div>
+      <footer><span>SAMANDAR’S AI EMPIRE</span><span>Private workspace · Encrypted credentials</span></footer>
+    </main>
+  );
+
+  return (
+    <main className="workspace">
+      <header className="topbar"><a className="brand" href="/">SA<span>✦</span>ME</a><div className="account"><span>{session.user.email}</span><button className="ghost" onClick={() => supabase?.auth.signOut()}>Chiqish</button></div></header>
+      <section className="welcome"><p className="eyebrow">BOSHQARUV MARKAZI</p><h1>AI ish maydoni<span>.</span></h1><p className="muted">AI provayderlaringizni ulang va avtomatlashtirish qoidalarini yarating.</p></section>
+      {message && <div className="notice global-notice">{message}</div>}
+      <section className="panel">
+        <div className="panel-head"><div><p className="eyebrow">01 / AI PROVIDERLAR</p><h2>API kalitlari</h2></div><span className="counter">{credentials.length} / 4 ULANGAN</span></div>
+        <div className="provider-grid">{providers.map(p => { const saved = credentials.find(c => c.provider === p.id); return <article className="provider" key={p.id}><div className="provider-head"><h3>{p.name}</h3><span className={saved ? "connected" : "disconnected"}>{saved ? "Ulangan" : "Ulanmagan"}</span></div><p>{saved ? saved.key_hint : p.hint}</p>{saved && <button className="remove" disabled={busy} onClick={() => void removeCredential(p.id)}>Kalitni o‘chirish</button>}</article>; })}</div>
+        <form className="key-form" onSubmit={saveCredential}><label>Provayder<select value={selectedProvider} onChange={e => setSelectedProvider(e.target.value as Provider)}>{providers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label className="key-input">API kalit<input type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="API kalitni kiriting" required/></label><button className="primary" disabled={busy || !apiKey.trim()}>{busy ? "Tekshirilmoqda…" : "Tekshirish va saqlash"}</button></form>
+        <p className="fine">Kalit serverda tekshiriladi va AES-256-GCM bilan shifrlanadi. To‘liq kalit qayta ko‘rsatilmaydi; admin panel ham uni o‘qiy olmaydi.</p>
       </section>
+      <section className="panel">
+        <div className="panel-head"><div><p className="eyebrow">02 / AVTOMATLASHTIRISH</p><h2>Yangi ish oqimi</h2></div><span className="counter">{workflows.length} TA SAQLANGAN</span></div>
+        <form className="workflow-form" onSubmit={saveWorkflow}><label>Ish oqimi nomi<input value={workflowName} onChange={e => setWorkflowName(e.target.value)} placeholder="Masalan: Telegram xabarlariga javob" required maxLength={100}/></label><label>AI uchun shart va ko‘rsatma<textarea value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="Qachon ishga tushishi va nima qilishi kerakligini yozing…" rows={4} required/></label><button className="primary" disabled={busy || !workflowName.trim() || !instruction.trim()}>Ish oqimini saqlash</button></form>
+        <div className="workflow-list">{workflows.length === 0 ? <p className="empty">Hozircha ish oqimlari yo‘q.</p> : workflows.map(w => <article className="workflow-row" key={w.id}><div><h3>{w.name}</h3><p>{w.description}</p></div><span className="pill">{w.enabled ? "Faol" : "Saqlangan · ishga tushirish ulanmagan"}</span></article>)}</div>
+      </section>
+      <section className="panel roadmap"><p className="eyebrow">03 / KEYINGI MODULLAR</p><div className="roadmap-grid"><div><b>Telegram MTProto</b><span>Shaxsiy akkaunt ulanishi va amallar</span></div><div><b>AI bajarish dvigateli</b><span>Providerlar orqali qoidalarni bajarish</span></div><div><b>Rejalashtiruvchi worker</b><span>Takroriy vazifalar va triggerlar</span></div><div><b>Admin monitoring</b><span>Holat, xatolar va bajarilish jurnali</span></div></div><p className="fine">Bu modullar hali ishlab chiqilmoqda. Saqlangan ish oqimlari hozircha avtomatik bajarilmaydi.</p></section>
       <footer><span>SAMANDAR’S AI EMPIRE</span><span>Secure by design · Modular by default</span></footer>
     </main>
   );
