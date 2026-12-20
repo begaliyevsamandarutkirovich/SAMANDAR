@@ -23,8 +23,8 @@ function open<T>(value: string): T {
   if (!/^[a-f0-9]{64}$/i.test(encryptionKey)) throw new Error("Telegram session encryption is not configured.");
   const payload = JSON.parse(value);
   const decipher = createDecipheriv("aes-256-gcm", new Uint8Array(Buffer.from(encryptionKey, "hex")), new Uint8Array(Buffer.from(payload.iv, "base64")));
-  decipher.setAuthTag(Buffer.from(payload.tag, "base64"));
-  return JSON.parse(Buffer.concat([decipher.update(Buffer.from(payload.data, "base64")), decipher.final()]).toString("utf8")) as T;
+  decipher.setAuthTag(new Uint8Array(Buffer.from(payload.tag, "base64")));
+  return JSON.parse(Buffer.concat([decipher.update(new Uint8Array(Buffer.from(payload.data, "base64"))), decipher.final()]).toString("utf8")) as T;
 }
 
 function createTelegram(session = "") {
