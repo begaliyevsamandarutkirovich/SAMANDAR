@@ -64,7 +64,7 @@ async function executeJob(db: any, secret: string, job: Job) {
     return "unsupported";
   }
   if ((job.schedule_interval_seconds || 0) < 3600) {
-    await finish(db, secret, job, "unsupported", "Telegram profil nomi yangilanishi kamida 1 soat oralig‘ida bo‘lishi kerak.", { minimum_interval_seconds: 3600 });
+    await finish(db, secret, job, "unsupported", "Telegram amallari kamida 1 soat oralig‘ida bajarilishi kerak.", { minimum_interval_seconds: 3600 });
     return "unsupported";
   }
   if (!job.telegram_session_cipher) {
@@ -122,13 +122,15 @@ async function executeJob(db: any, secret: string, job: Job) {
     }
     const summary = unsupported.length
       ? "Qo‘llab-quvvatlanadigan Telegram amallari bajarildi, ammo rejaning ayrim qadamlari bajarilmadi."
-      : "Telegram profil nomi muvaffaqiyatli yangilandi.";
+      : executed.some(item => item.action === "telegram.profile.update_name")
+        ? "Telegram profil nomi muvaffaqiyatli yangilandi."
+        : `Telegram xabari ${executed.length} ta manzilga yuborildi.`;
     const finalStatus = unsupported.length ? "unsupported" : "success";
     await finish(db, secret, job, finalStatus, summary, { executed, model: plan.model || null, unsupported: unsupported.map(x => x.action || x.description || "unknown") });
     return finalStatus;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Telegram amali bajarilmadi.";
-    await finish(db, secret, job, "error", message, { action: "telegram.profile.update_name" });
+    await finish(db, secret, job, "error", message, { actions: supported.map(step => step.action || "unknown") });
     return "error";
   } finally {
     if (client) await client.disconnect().catch(() => undefined);
@@ -152,3 +154,4 @@ export async function POST(request: NextRequest) {
   }
   return NextResponse.json({ ok: true, ...counts });
 }
+
