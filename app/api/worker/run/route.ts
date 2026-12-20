@@ -27,8 +27,8 @@ function decryptSession(value: string) {
   if (!/^[a-f0-9]{64}$/i.test(sessionKey)) throw new Error("Telegram session encryption key is not configured.");
   const payload = JSON.parse(value);
   const decipher = createDecipheriv("aes-256-gcm", new Uint8Array(Buffer.from(sessionKey, "hex")), new Uint8Array(Buffer.from(payload.iv, "base64")));
-  decipher.setAuthTag(Buffer.from(payload.tag, "base64"));
-  return JSON.parse(Buffer.concat([decipher.update(Buffer.from(payload.data, "base64")), decipher.final()]).toString("utf8")) as string;
+  decipher.setAuthTag(new Uint8Array(Buffer.from(payload.tag, "base64")));
+  return JSON.parse(Buffer.concat([decipher.update(new Uint8Array(Buffer.from(payload.data, "base64"))), decipher.final()]).toString("utf8")) as string;
 }
 
 function renderTemplate(template: string, now: Date) {
