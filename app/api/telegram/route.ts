@@ -14,7 +14,7 @@ const encryptionKey = process.env.TELEGRAM_SESSION_ENCRYPTION_KEY || "";
 function seal(value: unknown) {
   if (!/^[a-f0-9]{64}$/i.test(encryptionKey)) throw new Error("Telegram session encryption is not configured.");
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", new Uint8Array(Buffer.from(encryptionKey, "hex")), iv);
+  const cipher = createCipheriv("aes-256-gcm", new Uint8Array(Buffer.from(encryptionKey, "hex")), new Uint8Array(iv));
   const data = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
   return JSON.stringify({ iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), data: data.toString("base64") });
 }
