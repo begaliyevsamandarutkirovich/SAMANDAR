@@ -80,19 +80,32 @@ async function executeJob(db: any, secret: string, job: Job) {
     await client.connect();
     if (!(await client.checkAuthorization())) throw new Error("Telegram sessiyasi endi avtorizatsiyadan o‘tmagan.");
     const me = await client.getMe();
-    const first = supported[0].parameters?.first_name_template;
-    const last = supported[0].parameters?.last_name_template;
-    if (!(typeof first === "string" && first.trim()) && !(typeof last === "string" && last.trim())) throw new Error("AI rejasida Telegram profil nomi uchun shablon topilmadi.");
-    const now = new Date();
-    const firstName = typeof first === "string" && first.trim() ? renderTemplate(first, now) : me.firstName;
-    const lastName = typeof last === "string" && last.trim() ? renderTemplate(last, now) : (me.lastName || "");
-    if (!firstName || firstName.length > 64 || lastName.length > 64) throw new Error("Telegram ism maydoni 1–64 belgi oralig‘ida bo‘lishi kerak.");
-    await client.updateProfile({ firstName, lastName: lastName || undefined });
+    const executed: Array<{ action: string; first_name: string; last_name: string }> = [];
+    let currentFirstName = me.firstName || "";
+    let currentLastName = me.lastName || "";
+    for (const step of supported) {
+      const first = step.parameters?.first_name_template;
+      const last = step.parameters?.last_name_template;
+      if (!(typeof first === "string" && first.trim()) && !(typeof last === "string" && last.trim())) {
+        throw new Error("AI rejasida Telegram profil nomi uchun shablon topilmadi.");
+      }
+      const now = new Date();
+      const firstName = typeof first === "string" && first.trim() ? renderTemplate(first, now) : currentFirstName;
+      const lastName = typeof last === "string" && last.trim() ? renderTemplate(last, now) : currentLastName;
+      if (!firstName || firstName.length > 64 || lastName.length > 64) {
+        throw new Error("Telegram ism maydoni 1–64 belgi oralig‘ida bo‘lishi kerak.");
+      }
+      await client.updateProfile({ firstName, lastName: lastName || undefined });
+      currentFirstName = firstName;
+      currentLastName = lastName;
+      executed.push({ action: step.action || "telegram.profile.update_name", first_name: firstName, last_name: lastName });
+    }
     const summary = unsupported.length
-      ? "Telegram profil nomi yangilandi; boshqa reja qadamlari hali qo‘llab-quvvatlanmaydi."
+      ? "Qo‘llab-quvvatlanadigan Telegram amallari bajarildi, ammo rejaning ayrim qadamlari bajarilmadi."
       : "Telegram profil nomi muvaffaqiyatli yangilandi.";
-    await finish(db, secret, job, "success", summary, { action: "telegram.profile.update_name", model: plan.model || null, unsupported: unsupported.map(x => x.action || x.description || "unknown") });
-    return "success";
+    const finalStatus = unsupported.length ? "unsupported" : "success";
+    await finish(db, secret, job, finalStatus, summary, { executed, model: plan.model || null, unsupported: unsupported.map(x => x.action || x.description || "unknown") });
+    return finalStatus;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Telegram amali bajarilmadi.";
     await finish(db, secret, job, "error", message, { action: "telegram.profile.update_name" });
