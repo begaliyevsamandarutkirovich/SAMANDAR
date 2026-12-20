@@ -14,7 +14,7 @@ const encryptionKey = process.env.TELEGRAM_SESSION_ENCRYPTION_KEY || "";
 function seal(value: unknown) {
   if (!/^[a-f0-9]{64}$/i.test(encryptionKey)) throw new Error("Telegram session encryption is not configured.");
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", Buffer.from(encryptionKey, "hex"), iv);
+  const cipher = createCipheriv("aes-256-gcm", new Uint8Array(Buffer.from(encryptionKey, "hex")), iv);
   const data = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
   return JSON.stringify({ iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), data: data.toString("base64") });
 }
@@ -22,7 +22,7 @@ function seal(value: unknown) {
 function open<T>(value: string): T {
   if (!/^[a-f0-9]{64}$/i.test(encryptionKey)) throw new Error("Telegram session encryption is not configured.");
   const payload = JSON.parse(value);
-  const decipher = createDecipheriv("aes-256-gcm", Buffer.from(encryptionKey, "hex"), Buffer.from(payload.iv, "base64"));
+  const decipher = createDecipheriv("aes-256-gcm", new Uint8Array(Buffer.from(encryptionKey, "hex")), new Uint8Array(Buffer.from(payload.iv, "base64")));
   decipher.setAuthTag(Buffer.from(payload.tag, "base64"));
   return JSON.parse(Buffer.concat([decipher.update(Buffer.from(payload.data, "base64")), decipher.final()]).toString("utf8")) as T;
 }
