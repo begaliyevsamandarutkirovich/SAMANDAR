@@ -12,8 +12,8 @@ function decrypt(value: string) {
   const [version, iv, tag, cipherText] = value.split(".");
   if (version !== "v1" || !iv || !tag || !cipherText) throw new Error("Saved credential format is invalid.");
   const decipher = createDecipheriv("aes-256-gcm", new Uint8Array(Buffer.from(secret, "hex")), new Uint8Array(Buffer.from(iv, "hex")));
-  decipher.setAuthTag(Buffer.from(tag, "hex"));
-  return Buffer.concat([decipher.update(Buffer.from(cipherText, "hex")), decipher.final()]).toString("utf8");
+  decipher.setAuthTag(new Uint8Array(Buffer.from(tag, "hex")));
+  return Buffer.concat([decipher.update(new Uint8Array(Buffer.from(cipherText, "hex"))), decipher.final()]).toString("utf8");
 }
 
 function parseJson(text: string) {
