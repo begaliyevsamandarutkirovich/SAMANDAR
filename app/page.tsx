@@ -8,7 +8,7 @@ import { supabase } from "../lib/supabase";
 type Provider = "openai" | "gemini" | "claude" | "deepseek";
 type Credential = { provider: Provider; key_hint: string; updated_at: string };
 type Workflow = { id: string; name: string; description: string; trigger_type: string; enabled: boolean; created_at: string; schedule_interval_seconds?: number | null; next_run_at?: string | null; last_status?: string | null; last_error?: string | null };
-type Plan = { summary: string; trigger: { type: string; description: string }; steps: { platform: string; action: string; parameters?: { first_name_template?: string; last_name_template?: string }; description: string; status: string; reason: string }[]; unsupported: string[]; requires_persistent_worker: boolean };
+type Plan = { summary: string; trigger: { type: string; description: string }; steps: { platform: string; action: string; parameters?: { first_name_template?: string; last_name_template?: string; chat_username?: string; message_template?: string }; description: string; status: string; reason: string }[]; unsupported: string[]; requires_persistent_worker: boolean };
 const providers: { id: Provider; name: string; hint: string }[] = [
   { id: "openai", name: "OpenAI", hint: "platform.openai.com/api-keys" },
   { id: "gemini", name: "Google Gemini", hint: "aistudio.google.com/app/apikey" },
@@ -166,7 +166,16 @@ export default function Home() {
     if (!session || !supabase || !workflowName.trim() || !instruction.trim()) return;
     setBusy(true); setMessage("");
     const intervalSeconds = Number(scheduleMinutes) * 60;
-    const canRun = intervalSeconds >= 3600 && !!plan?.steps?.some(step => step.platform === "telegram" && step.action === "telegram.profile.update_name" && step.status === "supported" && (!!step.parameters?.first_name_template?.trim() || !!step.parameters?.last_name_template?.trim()));
+    const canRun = intervalSeconds >= 3600 && !!plan?.steps?.some(step => {
+      if (step.platform !== "telegram" || step.status !== "supported") return false;
+      if (step.action === "telegram.profile.update_name") {
+        return !!(step.parameters?.first_name_template?.trim() || step.parameters?.last_name_template?.trim());
+      }
+      if (step.action === "telegram.message.send") {
+        return /^@[A-Za-z0-9_]{5,32}$/.test(step.parameters?.chat_username?.trim() || "") && !!step.parameters?.message_template?.trim();
+      }
+      return false;
+    });
     const { error } = await supabase.from("automation_workflows").insert({
       user_id: session.user.id,
       name: workflowName.trim(),
@@ -232,7 +241,7 @@ export default function Home() {
       <section className="panel">
         <div className="panel-head"><div><p className="eyebrow">03 / AVTOMATLASHTIRISH</p><h2>Yangi ish oqimi</h2></div><span className="counter">{workflows.length} TA SAQLANGAN</span></div>
         <form className="workflow-form" onSubmit={saveWorkflow}><label>Ish oqimi nomi<input value={workflowName} onChange={e => setWorkflowName(e.target.value)} placeholder="Masalan: Telegram xabarlariga javob" required maxLength={100}/></label><label>AI uchun shart va ko‘rsatma<textarea value={instruction} onChange={e => {setInstruction(e.target.value); setPlan(null);}} placeholder="Qachon ishga tushishi va nima qilishi kerakligini yozing…" rows={4} required/></label><div className="plan-actions"><label>Takrorlanish<select value={scheduleMinutes} onChange={e => setScheduleMinutes(e.target.value)}><option value="0">Qo‘lda · jadval yo‘q</option><option value="60">Har soatda</option><option value="360">Har 6 soatda</option><option value="1440">Har kuni</option></select></label><label>AI provayder<select value={planProvider} onChange={e => setPlanProvider(e.target.value as Provider)}>{providers.map(p => <option key={p.id} value={p.id} disabled={!credentials.some(c => c.provider === p.id)}>{p.name}{credentials.some(c => c.provider === p.id) ? "" : " · kalit ulanmagan"}</option>)}</select></label><button type="button" className="secondary" disabled={busy || !instruction.trim()} onClick={() => void analyzeWorkflow()}>{busy ? "Tahlil qilinmoqda…" : "AI bilan tahlil qilish"}</button><button className="primary" disabled={busy || !workflowName.trim() || !instruction.trim()}>Ish oqimini saqlash</button></div></form>
-        {plan && <div className="plan-result"><div className="plan-title"><b>AI tahlil natijasi</b><span className="pill">Tahlil qilingan · saqlanmagan</span></div><p>{plan.summary}</p><p className="fine">Trigger: {plan.trigger?.type} — {plan.trigger?.description}</p>{plan.steps?.map((step,i) => <div className="plan-step" key={i}><b>{i+1}. {step.platform} / {step.action}</b><span>{step.description}</span><small>{step.status}: {step.reason}</small></div>)}{plan.unsupported?.length > 0 && <div className="unsupported"><b>Qo‘llab-quvvatlanmaydigan qismlar</b>{plan.unsupported.map((item,i)=><p key={i}>{item}</p>)}</div>}<p className="fine">{plan.steps?.some(step => step.action === "telegram.profile.update_name" && step.status === "supported") ? "Telegram profil nomi rejalashtirilgan worker orqali, kamida soatiga bir marta yangilanadi." : "Bu reja hozircha avtomatik bajarilmaydi; qo‘llab-quvvatlanmagan amallar alohida ko‘rsatilgan."}</p></div>}
+        {plan && <div className="plan-result"><div className="plan-title"><b>AI tahlil natijasi</b><span className="pill">Tahlil qilingan · saqlanmagan</span></div><p>{plan.summary}</p><p className="fine">Trigger: {plan.trigger?.type} — {plan.trigger?.description}</p>{plan.steps?.map((step,i) => <div className="plan-step" key={i}><b>{i+1}. {step.platform} / {step.action}</b><span>{step.description}</span><small>{step.status}: {step.reason}</small></div>)}{plan.unsupported?.length > 0 && <div className="unsupported"><b>Qo‘llab-quvvatlanmaydigan qismlar</b>{plan.unsupported.map((item,i)=><p key={i}>{item}</p>)}</div>}<p className="fine">{plan.steps?.some(step => step.platform === "telegram" && step.status === "supported" && ["telegram.profile.update_name", "telegram.message.send"].includes(step.action)) ? "Qo‘llab-quvvatlanadigan Telegram amallari rejalashtirilgan worker orqali kamida soatiga bir marta bajariladi." : "Bu reja hozircha avtomatik bajarilmaydi; qo‘llab-quvvatlanmagan amallar alohida ko‘rsatilgan."}</p></div>}
         <div className="workflow-list">{workflows.length === 0 ? <p className="empty">Hozircha ish oqimlari yo‘q.</p> : workflows.map(w => <article className="workflow-row" key={w.id}><div><h3>{w.name}</h3><p>{w.description}</p>{w.next_run_at && <small className="workflow-meta">Keyingi ishga tushish: {new Date(w.next_run_at).toLocaleString("uz-UZ")}</small>}{w.last_error && <small className="workflow-error">{w.last_error}</small>}</div><span className="pill">{w.enabled ? `Faol · har ${Math.round((w.schedule_interval_seconds || 3600) / 60)} daqiqa` : `Saqlangan · ${w.last_status || "o‘chiq"}`}</span></article>)}</div>
       </section>
       {adminOverview && <section className="panel admin-panel">
@@ -247,8 +256,9 @@ export default function Home() {
         </div>
         <p className="fine">API kalitlarining to‘liq qiymatlari va Telegram sessiya ma’lumotlari bu panelga chiqarilmaydi.</p>
       </section>}
-      <section className="panel roadmap"><p className="eyebrow">04 / KEYINGI MODULLAR</p><div className="roadmap-grid"><div><b>Telegram MTProto</b><span>QR ulanishi va profil nomini yangilash</span></div><div><b>AI rejalashtirish</b><span>Tabiiy tildagi shartlarni tahlil qilish</span></div><div><b>Rejalashtiruvchi worker</b><span>Supabase Cron har daqiqada tekshiradi</span></div><div><b>Admin monitoring</b><span>Foydalanuvchilar, ish oqimlari va jurnallar</span></div></div><p className="fine">Hozir faqat Telegram profil nomini soatiga bir marta yoki undan kam tezlikda yangilash bajariladi. Avatarlar, auto-reply va boshqa amallar hali ulanmagan.</p></section>
+      <section className="panel roadmap"><p className="eyebrow">04 / KEYINGI MODULLAR</p><div className="roadmap-grid"><div><b>Telegram MTProto</b><span>QR ulanishi, profil nomi va aniq @username’ga xabar</span></div><div><b>AI rejalashtirish</b><span>Tabiiy tildagi shartlarni tahlil qilish</span></div><div><b>Rejalashtiruvchi worker</b><span>Supabase Cron har daqiqada tekshiradi</span></div><div><b>Admin monitoring</b><span>Foydalanuvchilar, ish oqimlari va jurnallar</span></div></div><p className="fine">Telegram xabarlari faqat ko‘rsatmada aniq bitta @username berilganda yuboriladi. Avatarlar, auto-reply va boshqa platforma amallari hali ulanmagan.</p></section>
       <footer><span>SAMANDAR’S AI EMPIRE</span><span>Secure by design · Modular by default</span></footer>
     </main>
   );
 }
+
