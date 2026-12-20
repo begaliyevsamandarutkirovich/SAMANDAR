@@ -54,8 +54,11 @@ async function finish(db: any, secret: string, job: Job, status: "success" | "er
 async function executeJob(db: any, secret: string, job: Job) {
   const plan = job.nodes && typeof job.nodes === "object" ? job.nodes : {};
   const steps: Step[] = Array.isArray(plan.steps) ? plan.steps : [];
-  const supported = steps.filter(step => step.platform === "telegram" && step.action === "telegram.profile.update_name");
-  const unsupported = steps.filter(step => !(step.platform === "telegram" && step.action === "telegram.profile.update_name"));
+  const isSupported = (step: Step) =>
+    step.platform === "telegram" &&
+    (step.action === "telegram.profile.update_name" || step.action === "telegram.message.send");
+  const supported = steps.filter(isSupported);
+  const unsupported = steps.filter(step => !isSupported(step));
   if (supported.length === 0) {
     await finish(db, secret, job, "unsupported", "Ushbu ish oqimida worker bajara oladigan Telegram amali yo‘q.", { unsupported: unsupported.map(x => x.action || x.description || "unknown") });
     return "unsupported";
@@ -80,25 +83,42 @@ async function executeJob(db: any, secret: string, job: Job) {
     await client.connect();
     if (!(await client.checkAuthorization())) throw new Error("Telegram sessiyasi endi avtorizatsiyadan o‘tmagan.");
     const me = await client.getMe();
-    const executed: Array<{ action: string; first_name: string; last_name: string }> = [];
+    const executed: Array<Record<string, unknown>> = [];
     let currentFirstName = me.firstName || "";
     let currentLastName = me.lastName || "";
     for (const step of supported) {
-      const first = step.parameters?.first_name_template;
-      const last = step.parameters?.last_name_template;
-      if (!(typeof first === "string" && first.trim()) && !(typeof last === "string" && last.trim())) {
-        throw new Error("AI rejasida Telegram profil nomi uchun shablon topilmadi.");
-      }
       const now = new Date();
-      const firstName = typeof first === "string" && first.trim() ? renderTemplate(first, now) : currentFirstName;
-      const lastName = typeof last === "string" && last.trim() ? renderTemplate(last, now) : currentLastName;
-      if (!firstName || firstName.length > 64 || lastName.length > 64) {
-        throw new Error("Telegram ism maydoni 1–64 belgi oralig‘ida bo‘lishi kerak.");
+      if (step.action === "telegram.profile.update_name") {
+        const first = step.parameters?.first_name_template;
+        const last = step.parameters?.last_name_template;
+        if (!(typeof first === "string" && first.trim()) && !(typeof last === "string" && last.trim())) {
+          throw new Error("AI rejasida Telegram profil nomi uchun shablon topilmadi.");
+        }
+        const firstName = typeof first === "string" && first.trim() ? renderTemplate(first, now) : currentFirstName;
+        const lastName = typeof last === "string" && last.trim() ? renderTemplate(last, now) : currentLastName;
+        if (!firstName || firstName.length > 64 || lastName.length > 64) {
+          throw new Error("Telegram ism maydoni 1–64 belgi oralig‘ida bo‘lishi kerak.");
+        }
+        await client.updateProfile({ firstName, lastName: lastName || undefined });
+        currentFirstName = firstName;
+        currentLastName = lastName;
+        executed.push({ action: step.action, first_name: firstName, last_name: lastName });
+        continue;
       }
-      await client.updateProfile({ firstName, lastName: lastName || undefined });
-      currentFirstName = firstName;
-      currentLastName = lastName;
-      executed.push({ action: step.action || "telegram.profile.update_name", first_name: firstName, last_name: lastName });
+      if (step.action === "telegram.message.send") {
+        const rawTarget = step.parameters?.chat_username;
+        const rawMessage = step.parameters?.message_template;
+        if (typeof rawTarget !== "string" || !/^@[A-Za-z0-9_]{5,32}$/.test(rawTarget.trim())) {
+          throw new Error("Xabar yuborish uchun aniq @username (5–32 belgi) ko‘rsatilishi kerak.");
+        }
+        if (typeof rawMessage !== "string" || !rawMessage.trim()) {
+          throw new Error("Telegram xabari uchun message_template bo‘sh bo‘lmasligi kerak.");
+        }
+        const message = renderTemplate(rawMessage, now);
+        if (message.length > 4096) throw new Error("Telegram xabari 4096 belgidan oshmasligi kerak.");
+        await client.sendMessage(rawTarget.trim(), { message });
+        executed.push({ action: step.action, chat_username: rawTarget.trim(), message_length: message.length });
+      }
     }
     const summary = unsupported.length
       ? "Qo‘llab-quvvatlanadigan Telegram amallari bajarildi, ammo rejaning ayrim qadamlari bajarilmadi."
