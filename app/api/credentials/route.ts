@@ -10,7 +10,7 @@ function encrypt(value: string) {
   const secret = process.env.AI_KEYS_ENCRYPTION_KEY;
   if (!secret || !/^[a-f0-9]{64}$/i.test(secret)) throw new Error("Credential encryption is not configured.");
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", new Uint8Array(Buffer.from(secret, "hex")), iv);
+  const cipher = createCipheriv("aes-256-gcm", new Uint8Array(Buffer.from(secret, "hex")), new Uint8Array(iv));
   const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
   return `v1.${iv.toString("hex")}.${cipher.getAuthTag().toString("hex")}.${encrypted.toString("hex")}`;
 }
